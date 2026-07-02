@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+<script type="module" src="https://unpkg.com/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
 <style>
   :root{
     --ink:#0B0D10;
@@ -247,6 +248,77 @@
   .thumb .ph .ph-tag{font-size:8px;}
   .thumb:hover{transform:translateY(-2px);}
   .thumb.active{border-color:var(--ember);box-shadow:0 0 0 1px var(--ember);}
+
+  /* ---------- gallery / model tabs ---------- */
+  .gtabs{display:flex;gap:8px;margin-bottom:13px;}
+  .gtab{
+    font-family:var(--font-mono);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--steel);background:var(--surface);border:1px solid var(--line);border-radius:999px;
+    padding:8px 16px;cursor:pointer;transition:.2s;
+  }
+  .gtab:hover{color:var(--paper);border-color:var(--steel);}
+  .gtab.active{color:#140A04;background:var(--ember);border-color:var(--ember);font-weight:700;}
+  .gpane{display:none;}
+  .gpane.active{display:block;}
+
+  /* zoom hint on main product image */
+  .gallery .main{cursor:zoom-in;position:relative;}
+  .gallery .main .zoom-hint{
+    position:absolute;right:12px;bottom:12px;z-index:2;
+    display:flex;align-items:center;gap:7px;
+    font-family:var(--font-mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;
+    color:var(--paper);background:rgba(11,13,16,.68);border:1px solid var(--line);
+    padding:6px 11px;border-radius:8px;pointer-events:none;opacity:0;transition:opacity .2s;
+  }
+  .gallery .main:hover .zoom-hint{opacity:1;}
+
+  /* ---------- 3D model viewer ---------- */
+  .model-stage{
+    border:1px solid var(--line);border-radius:16px;overflow:hidden;aspect-ratio:4/3;
+    background:var(--surface);box-shadow:0 30px 60px -34px rgba(0,0,0,.85);position:relative;
+  }
+  .model-stage + .model-stage{margin-top:16px;}
+  .model-stage model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:transparent;}
+  #modelSlot{position:absolute;inset:0;}
+  .model-badge{
+    position:absolute;top:12px;left:12px;z-index:2;
+    font-family:var(--font-mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--cobalt-soft);background:rgba(11,13,16,.7);border:1px solid var(--line);
+    padding:5px 10px;border-radius:7px;pointer-events:none;
+  }
+  .model-hint{color:var(--steel-dim);font-size:12px;font-family:var(--font-mono);letter-spacing:.03em;margin-top:11px;}
+
+  /* ---------- lightbox ---------- */
+  .lightbox{
+    position:fixed;inset:0;z-index:200;display:none;align-items:center;justify-content:center;
+    background:rgba(5,7,9,.92);backdrop-filter:blur(6px);
+  }
+  .lightbox.open{display:flex;animation:fade .2s ease;}
+  .lb-stage{position:relative;width:min(92vw,1100px);max-height:88vh;display:flex;align-items:center;justify-content:center;}
+  .lb-stage img{max-width:100%;max-height:88vh;border-radius:10px;box-shadow:0 40px 90px -30px rgba(0,0,0,.9);user-select:none;}
+  .lb-close{
+    position:absolute;top:-52px;right:0;background:none;border:1px solid var(--line);color:var(--paper);
+    border-radius:9px;width:40px;height:40px;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.2s;
+  }
+  .lb-close:hover{border-color:var(--steel);}
+  .lb-nav{
+    position:absolute;top:50%;transform:translateY(-50%);background:rgba(11,13,16,.6);border:1px solid var(--line);
+    color:var(--paper);border-radius:50%;width:48px;height:48px;cursor:pointer;display:flex;align-items:center;justify-content:center;
+    transition:.2s;
+  }
+  .lb-nav:hover{background:rgba(11,13,16,.9);border-color:var(--ember);}
+  .lb-prev{left:-16px;}
+  .lb-next{right:-16px;}
+  @media(max-width:900px){
+    .lb-stage{width:94vw;}
+    .lb-prev{left:2px;}
+    .lb-next{right:2px;}
+    .lb-close{top:-46px;}
+  }
+  .lb-counter{
+    position:absolute;bottom:-38px;left:50%;transform:translateX(-50%);
+    font-family:var(--font-mono);font-size:12px;letter-spacing:.08em;color:var(--steel);
+  }
 
   .pd-info .eyebrow{margin-bottom:14px;}
   .pd-info h1{font-family:var(--font-display);font-weight:900;font-size:clamp(32px,5vw,52px);line-height:.96;letter-spacing:-.01em;text-transform:uppercase;margin:0 0 14px;}
@@ -578,6 +650,21 @@
   </div>
 </div>
 
+<!-- ============ LIGHTBOX ============ -->
+<div class="lightbox" id="lightbox" hidden>
+  <div class="lb-stage">
+    <button class="lb-close" id="lbClose" aria-label="Close">✕</button>
+    <button class="lb-nav lb-prev" id="lbPrev" aria-label="Previous image">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <img id="lbImg" src="" alt="">
+    <button class="lb-nav lb-next" id="lbNext" aria-label="Next image">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+    </button>
+    <span class="lb-counter" id="lbCounter"></span>
+  </div>
+</div>
+
 <footer>
   <div class="wrap">
     <div class="foot-grid">
@@ -610,6 +697,12 @@
    To use real photos: drop files in  products/<slug>/
    and list them in `images`. They appear automatically.
    Until then, a clean placeholder shows in each slot.
+
+   Optional `makerworld` field: paste your MakerWorld model page URL
+   (e.g. "https://makerworld.com/en/models/xxxxx") to add a "Print
+   Yourself?" button that sends people who own a printer to your
+   model, opened in a new tab. Leave it out (or delete the line) to
+   hide the button for that product.
    ============================================================ */
 const EMAIL = "wyattallison28@gmail.com";
 
@@ -625,50 +718,75 @@ const PRODUCTS = [
   {
     slug:"7-pin-rack", name:"7-Pin Rack", price:45, note:"Hardware included",
     images:["products/7-pin-rack/main.jpg"],
+    models:[
+      {label:"Front", src:"products/7-pin-rack/model-front.glb"},
+      {label:"Back", src:"products/7-pin-rack/model-back.glb"}
+    ],
     desc:"Keeps your 7-way trailer connector off the ground and out of the dirt when you're unhitched. Mounts cleanly under the frame so the plug has a home instead of dragging or dangling. The most-requested print in the lineup.",
     specs:[["Mounting","Under-frame bracket"],["Hardware","Included"],["Best for","7-way RV connectors"]]
   },
   {
     slug:"wall-mount-cup-holder", name:"Wall Mount Cup Holder", price:25, note:"Grey available",
     images:["products/wall-mount-cup-holder/main.jpg"],
+    model:"products/wall-mount-cup-holder/model.glb",
     desc:"A low-profile cup holder that screws to a flat interior wall, cabinet side, or slide-out. Holds a standard tumbler or travel mug so drinks aren't sliding around down the road. Available in black or grey.",
     specs:[["Mounting","Surface / wall screw"],["Colors","Black · Grey"],["Holds","Standard tumbler / mug"]]
   },
   {
     slug:"e-breakaway-mount", name:"E-Breakaway Mount", price:15, note:"Hardware included",
     images:["products/e-breakaway-mount/main.jpg"],
+    model:"products/e-breakaway-mount/model.glb",
     desc:"A tidy bracket to relocate and protect your trailer's emergency breakaway switch and pull cable. Gets the switch up where it belongs and keeps the cable from snagging. Hardware included.",
     specs:[["Mounting","Bolt-on bracket"],["Hardware","Included"],["Protects","Breakaway switch + cable"]]
   },
   {
     slug:"battery-vent-cap", name:"Battery Vent Cap", price:15, note:"ABS glue available",
     images:["products/battery-vent-cap/main.jpg"],
+    model:"products/battery-vent-cap/model.glb",
     desc:"A vented cap that keeps road spray and debris out of your battery compartment while still letting gases escape. ABS glue available if you want a permanent bond instead of a press fit.",
     specs:[["Function","Vented protection"],["Bonding","Press-fit · ABS glue option"],["Material","ABS"]]
   },
   {
     slug:"fresh-water-cap", name:"Fresh Water Cap", price:25, note:"Includes bungee",
     images:["products/fresh-water-cap/main.jpg"],
+    model:"products/fresh-water-cap/model.glb",
     desc:"A replacement cap for your fresh-water fill port that actually stays put. Comes with a bungee tether so it never wanders off or gets left behind at the fill station.",
     specs:[["Function","Fresh-water fill cap"],["Includes","Bungee tether"],["Replaces","Lost / cracked OEM caps"]]
   },
   {
     slug:"bw-pin-rod", name:"B&W Pin Rod", price:25, note:"Pin installed / included",
     images:["products/bw-pin-rod/main.jpg"],
+    model:"products/bw-pin-rod/model.glb",
     desc:"A grab handle and rod for B&W turnoverball and companion-style hitches that makes pulling and seating the pin quick and easy — no more fishing around underneath. Pin comes installed and included.",
     specs:[["Fits","B&W turnoverball / companion"],["Includes","Pin installed"],["Function","Easy pin pull / seat"]]
   },
   {
+    slug:"lock-rod-mount", name:"Lock Rod Mount", price:20, note:"Hardware not included",
+    images:["products/lock-rod-mount/main.jpg"],
+    model:"products/lock-rod-mount/model.glb",
+    desc:"A bracket that mounts the B&W Pin Rod to your hitch so it's always within reach instead of loose in a bin. Keeps the grab handle right where you need it for a quick pull and seat. Hardware not included.",
+    specs:[["Fits","B&W Pin Rod"],["Hardware","Not included"],["Function","Keeps pin rod mounted & within reach"]]
+  },
+  {
     slug:"screw-covers", name:"Screw Covers", price:20, note:"Pack of 10",
     images:["products/screw-covers/main.jpg"],
+    model:"products/screw-covers/model.glb",
     desc:"Snap-on covers that hide exposed screw heads on trim, panels, and skirting for a finished, factory look. Sold in a pack of 10 so you can knock out a whole run at once.",
     specs:[["Quantity","Pack of 10"],["Install","Snap-on"],["Use","Trim & panel screws"]]
   },
   {
     slug:"corner-covers", name:"Corner Covers", price:15, note:"Pack of 2",
     images:["products/corner-covers/main.jpg"],
+    model:"products/corner-covers/model.glb",
     desc:"Protective caps for sharp frame, bumper, or cabinet corners. Saves shins, scratched paint, and snagged gear. Sold in a pack of 2.",
     specs:[["Quantity","Pack of 2"],["Install","Slip / snap-on"],["Protects","Sharp corners & edges"]]
+  },
+  {
+    slug:"jbl-charge-5-wall-mount", name:"JBL Charge 5 Wall Mount", price:30, note:"Grey available",
+    images:["products/jbl-charge-5-wall-mount/main.jpg"],
+    model:"products/jbl-charge-5-wall-mount/model.glb",
+    desc:"A snug wall or cabinet-side cradle that holds a JBL Charge 5 speaker off the counter and out of the way. Screws to any flat interior surface so the speaker has a home instead of rolling around a shelf or slide-out. Available in black or grey.",
+    specs:[["Fits","JBL Charge 5"],["Mounting","Surface / wall screw"],["Colors","Black · Grey"]]
   }
 ];
 
@@ -785,12 +903,32 @@ function renderProduct(slug){
     <div class="thumb ${i===0?'active':''}" data-i="${i}" tabindex="0" role="button" aria-label="View image ${i+1}">
       <div class="ph" data-img="${src}" data-name="${p.name}"></div>
     </div>`).join('');
+  const modelList = p.models || (p.model ? [{label:null, src:p.model}] : [{label:null, src:null}]);
+  const modelPanes = modelList.map((m,i)=>`
+    <div class="model-stage">
+      <span class="model-badge">${m.label ? m.label+' · ' : ''}Drag to rotate · scroll to zoom</span>
+      <div id="modelSlot${i}" data-src="${m.src||''}" data-label="${m.label||''}"></div>
+    </div>`).join('');
+  const hasAnyModel = modelList.some(m=>m.src);
   el.innerHTML = `
     <span class="crumb" onclick="location.hash='#/'">← Catalog</span>
     <div class="pd-grid">
       <div class="gallery">
-        <div class="main"><div class="ph" id="pdMain" data-img="${p.images[0]}" data-name="${p.name}"></div></div>
-        ${p.images.length>1?`<div class="thumbs">${thumbs}</div>`:``}
+        <div class="gtabs">
+          <button class="gtab active" data-pane="photos">Photos</button>
+          <button class="gtab" data-pane="model">3D Model</button>
+        </div>
+        <div class="gpane active" data-pane="photos">
+          <div class="main" id="pdMainWrap" tabindex="0" role="button" aria-label="Open image full screen">
+            <div class="ph" id="pdMain" data-img="${p.images[0]}" data-name="${p.name}"></div>
+            <span class="zoom-hint">⤢ View full screen</span>
+          </div>
+          ${p.images.length>1?`<div class="thumbs">${thumbs}</div>`:``}
+        </div>
+        <div class="gpane" data-pane="model">
+          ${modelPanes}
+          <p class="model-hint">${hasAnyModel ? 'Interactive 3D preview — same file used to print your part.' : '3D MODEL COMING SOON'}</p>
+        </div>
       </div>
       <div class="pd-info">
         <span class="eyebrow">RV &amp; Trailer · Made to order</span>
@@ -803,24 +941,131 @@ function renderProduct(slug){
         <div class="pd-actions">
           <button class="btn btn-primary" data-contact="product" data-slug="${p.slug}">Message about this part <span class="arw">→</span></button>
           <a class="btn btn-ghost" href="#/custom">Want it modified?</a>
+          ${p.makerworld ? `<a class="btn btn-ghost" href="${p.makerworld}" target="_blank" rel="noopener">Print Yourself? <span class="arw">↗</span></a>` : ``}
         </div>
-        <p class="helper">Opens a quick form — your message comes straight to me with the part &amp; price filled in.</p>
+        <p class="helper">Opens a quick form — your message comes straight to me with the part &amp; price filled in.${p.makerworld ? ' Got your own printer? "Print Yourself?" links to the free MakerWorld model.' : ''}</p>
       </div>
     </div>`;
   hydratePlaceholders(el);
+
   // thumbnail switching
   const main = document.getElementById('pdMain');
+  let activeIdx = 0;
+  function setActiveThumb(i){
+    activeIdx = i;
+    el.querySelectorAll('.thumb').forEach(x=>x.classList.toggle('active', +x.dataset.i===i));
+    main.setAttribute('data-img', p.images[i]);
+    main.setAttribute('data-name', p.name);
+    hydratePlaceholders(main.parentElement);
+  }
   el.querySelectorAll('.thumb').forEach(t=>{
-    const sel = ()=>{
-      el.querySelectorAll('.thumb').forEach(x=>x.classList.remove('active'));
-      t.classList.add('active');
-      main.setAttribute('data-img', p.images[+t.dataset.i]);
-      main.setAttribute('data-name', p.name);
-      hydratePlaceholders(main.parentElement);
-    };
+    const sel = ()=> setActiveThumb(+t.dataset.i);
     t.addEventListener('click', sel);
     t.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();sel();} });
   });
+
+  // open lightbox on main image click / keyboard
+  const mainWrap = document.getElementById('pdMainWrap');
+  const openMain = ()=> openLightbox(p.images, activeIdx, p.name);
+  mainWrap.addEventListener('click', openMain);
+  mainWrap.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();openMain();} });
+
+  // gallery / model tabs
+  el.querySelectorAll('.gtab').forEach(tab=>{
+    tab.addEventListener('click', ()=>{
+      el.querySelectorAll('.gtab').forEach(x=>x.classList.remove('active'));
+      tab.classList.add('active');
+      el.querySelectorAll('.gpane').forEach(x=>x.classList.toggle('active', x.dataset.pane===tab.dataset.pane));
+      if(tab.dataset.pane==='model') mountModelViewers(p, el);
+    });
+  });
+}
+
+/* ---------- 3D model viewer(s) ---------- */
+function mountModelViewers(p, el){
+  el.querySelectorAll('[id^="modelSlot"]').forEach(slot=>{
+    if(slot.dataset.mounted) return;
+    slot.dataset.mounted = '1';
+    const src = slot.getAttribute('data-src');
+    const label = slot.getAttribute('data-label');
+    const name = label ? `${p.name} — ${label}` : p.name;
+    if(!src){
+      slot.innerHTML = `<div class="ph" style="height:100%;"><span class="ph-tag"><b>${name}</b>3D MODEL COMING SOON</span></div>`;
+      return;
+    }
+    const mv = document.createElement('model-viewer');
+    mv.setAttribute('src', src);
+    mv.setAttribute('alt', name + ' 3D model');
+    mv.setAttribute('camera-controls', '');
+    mv.setAttribute('reveal', 'auto');
+    mv.setAttribute('loading', 'eager');
+    mv.setAttribute('auto-rotate', '');
+    mv.setAttribute('auto-rotate-delay', '600');
+    mv.setAttribute('shadow-intensity', '1');
+    mv.setAttribute('exposure', '1');
+    mv.setAttribute('ar', '');
+    mv.addEventListener('error', ()=>{
+      slot.innerHTML = `<div class="ph" style="height:100%;"><span class="ph-tag"><b>${name}</b>3D MODEL COMING SOON</span></div>`;
+    });
+    slot.innerHTML = '';
+    slot.appendChild(mv);
+  });
+}
+
+/* ---------- lightbox ---------- */
+const lightbox = document.getElementById('lightbox');
+const lbImg = document.getElementById('lbImg');
+const lbCounter = document.getElementById('lbCounter');
+let lbImages = [];
+let lbIndex = 0;
+let lbLastFocus = null;
+
+function openLightbox(images, startIndex, name){
+  lbImages = images;
+  lbIndex = startIndex || 0;
+  lbLastFocus = document.activeElement;
+  renderLightbox(name);
+  lightbox.hidden = false;
+  lightbox.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function renderLightbox(name){
+  lbImg.src = lbImages[lbIndex];
+  lbImg.alt = name || '';
+  lbCounter.textContent = lbImages.length>1 ? `${lbIndex+1} / ${lbImages.length}` : '';
+  document.getElementById('lbPrev').style.display = lbImages.length>1 ? '' : 'none';
+  document.getElementById('lbNext').style.display = lbImages.length>1 ? '' : 'none';
+}
+function lbGo(delta){
+  lbIndex = (lbIndex + delta + lbImages.length) % lbImages.length;
+  renderLightbox(lbImg.alt);
+}
+function closeLightbox(){
+  lightbox.classList.remove('open');
+  lightbox.hidden = true;
+  document.body.style.overflow = '';
+  if(lbLastFocus && lbLastFocus.focus) lbLastFocus.focus();
+}
+function initLightbox(){
+  document.getElementById('lbClose').addEventListener('click', closeLightbox);
+  document.getElementById('lbPrev').addEventListener('click', ()=>lbGo(-1));
+  document.getElementById('lbNext').addEventListener('click', ()=>lbGo(1));
+  lightbox.addEventListener('click', e=>{ if(e.target===lightbox) closeLightbox(); });
+  document.addEventListener('keydown', e=>{
+    if(!lightbox.classList.contains('open')) return;
+    if(e.key==='Escape') closeLightbox();
+    else if(e.key==='ArrowLeft') lbGo(-1);
+    else if(e.key==='ArrowRight') lbGo(1);
+  });
+  // swipe support
+  let touchX = null;
+  lightbox.addEventListener('touchstart', e=>{ touchX = e.touches[0].clientX; }, {passive:true});
+  lightbox.addEventListener('touchend', e=>{
+    if(touchX===null) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    if(Math.abs(dx) > 40) lbGo(dx > 0 ? -1 : 1);
+    touchX = null;
+  }, {passive:true});
 }
 
 /* ---------- router ---------- */
@@ -1023,6 +1268,7 @@ document.getElementById('yr').textContent = new Date().getFullYear();
 renderCatalog();
 hydratePlaceholders(document.querySelector('.feature-card'));
 initContactModal();
+initLightbox();
 router();
 </script>
 </body>
