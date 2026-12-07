@@ -484,6 +484,7 @@
   .status.show{display:block;}
   .status.ok{color:#7BE0A6;}
   .status.err{color:#FF9A7A;}
+  .status.info{color:var(--steel);}
   .modal .btn[disabled]{opacity:.65;pointer-events:none;}
   .spinner{width:15px;height:15px;border:2px solid rgba(0,0,0,.35);border-top-color:#140A04;border-radius:50%;display:inline-block;animation:spin .7s linear infinite;}
   @keyframes spin{to{transform:rotate(360deg)}}
@@ -1206,16 +1207,16 @@ function buildGeneralCtx(){
 }
 
 function fieldsFor(ctx){
-  const name = `<div class="field"><label for="f_name">Your name <span class="req">*</span></label><input id="f_name" name="name" required autocomplete="name" placeholder="Jane Doe"></div>`;
-  const email = `<div class="field"><label for="f_email">Your email <span class="req">*</span></label><input id="f_email" type="email" name="email" required autocomplete="email" inputmode="email" placeholder="you@email.com"><div class="hint">Your browser may offer to fill this in. I’ll reply to this address.</div></div>`;
+  const name = `<div class="field"><label for="f_name">Your name <span class="req">*</span></label><input id="f_name" name="name" required maxlength="100" autocomplete="name" placeholder="Jane Doe"></div>`;
+  const email = `<div class="field"><label for="f_email">Your email <span class="req">*</span></label><input id="f_email" type="email" name="email" required maxlength="254" autocomplete="email" inputmode="email" placeholder="you@email.com"><div class="hint">Your browser may offer to fill this in. I’ll reply to this address.</div></div>`;
   if(ctx.type==='custom'){
     return name + email +
-      `<div class="field"><label for="f_idea">Your idea — what it is &amp; what it does <span class="req">*</span></label><textarea id="f_idea" name="idea" required placeholder="e.g. A bracket that holds my awning crank flat against the side wall so it stops rattling."></textarea></div>` +
-      `<div class="field"><label for="f_dim">Largest dimension (with units) <span class="req">*</span></label><input id="f_dim" name="largest_dimension" required placeholder="e.g. about 6.5 in long"></div>` +
+      `<div class="field"><label for="f_idea">Your idea — what it is &amp; what it does <span class="req">*</span></label><textarea id="f_idea" name="idea" required maxlength="5000" placeholder="e.g. A bracket that holds my awning crank flat against the side wall so it stops rattling."></textarea></div>` +
+      `<div class="field"><label for="f_dim">Largest dimension (with units) <span class="req">*</span></label><input id="f_dim" name="largest_dimension" required maxlength="100" placeholder="e.g. about 6.5 in long"></div>` +
       `<div class="modal-note"><b>Reference photos:</b> the form can’t carry attachments — after you send, reply to my email with your pictures, or use “email directly” below to attach them now.</div>`;
   }
   return name + email +
-    `<div class="field"><label for="f_msg">Message <span class="req">*</span></label><textarea id="f_msg" name="message" required>${(ctx.message||'').replace(/</g,'&lt;')}</textarea></div>`;
+    `<div class="field"><label for="f_msg">Message <span class="req">*</span></label><textarea id="f_msg" name="message" required maxlength="5000">${(ctx.message||'').replace(/</g,'&lt;')}</textarea></div>`;
 }
 
 const modal      = document.getElementById('contactModal');
@@ -1241,19 +1242,99 @@ function openContact(ctx){
   formEl.style.display = '';
   successWrap.classList.remove('show');
   setStatus('', '');
-  sendBtn.disabled = false;
-  sendBtn.innerHTML = 'Send message <span class="arw">→</span>';
+  resetSendBtn();
+  applySendGuard();
   modal.hidden = false;
   modal.classList.add('open');
   document.body.style.overflow = 'hidden';
   setTimeout(()=>document.getElementById('f_name')?.focus(), 80);
 }
 function closeContact(){
+  clearInterval(guardTimer);
   modal.classList.remove('open');
   modal.hidden = true;
   document.body.style.overflow = '';
   if(lastFocus && lastFocus.focus) lastFocus.focus();
 }
+/* ---------- send limits ----------
+   Aimed at repetition, not speed: a real customer may send several inquiries in a couple
+   of minutes, but each one is about a different part and says something different.
+   A bot or a stuck key repeats itself. A determined bot can still post to Web3Forms
+   directly with the public key, so this is a courtesy limit, not real security.
+   Kept in localStorage so a page reload doesn't reset it. */
+const SEND_LIMITS = {
+  gapMs: 5 * 1000,                   // any two sends: stops double-clicks and rapid fire
+  dupWindowMs: 30 * 60 * 1000,       // the exact same message is refused for 30 min
+  perFormMax: 2,                     // per part / custom / general form: original + one correction...
+  perFormWindowMs: 10 * 60 * 1000,   // ...per 10 min
+  totalMax: 15,                      // more delivered messages than the site has forms (12)...
+  totalWindowMs: 30 * 60 * 1000,     // ...in 30 min...
+  lockMs: 60 * 60 * 1000,            // ...pauses the form for an hour
+  timeoutMs: 15 * 1000               // give up on a request that hangs this long
+};
+function textHash(str){ let h = 5381; for(let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return String(h >>> 0); }
+const SendGuard = {
+  key: 'raft_form_sends',
+  read(){
+    try{ const v = JSON.parse(localStorage.getItem(this.key) || '{}'); return { log: Array.isArray(v.log) ? v.log : [], lockedUntil: +v.lockedUntil || 0 }; }
+    catch(_){ return { log: [], lockedUntil: 0 }; }
+  },
+  write(s){ try{ localStorage.setItem(this.key, JSON.stringify(s)); }catch(_){ /* private mode: limits last for this page only */ this._mem = s; } },
+  state(){ return this._mem || this.read(); },
+  delivered(within){ const now = Date.now(); return this.state().log.filter(e => e.ok && now - e.t < within); },
+  // only delivered messages are logged against the limits: failed sends (bad signal) shouldn't lock anyone out
+  record(ok, form, hash){
+    const now = Date.now(), s = this.state();
+    const keep = Math.max(SEND_LIMITS.dupWindowMs, SEND_LIMITS.totalWindowMs, SEND_LIMITS.perFormWindowMs);
+    s.log = s.log.filter(e => now - e.t < keep);
+    s.log.push({ t: now, ok, form, hash });
+    if(ok && s.log.filter(e => e.ok && now - e.t < SEND_LIMITS.totalWindowMs).length >= SEND_LIMITS.totalMax){
+      s.lockedUntil = now + SEND_LIMITS.lockMs;
+    }
+    this.write(s);
+  },
+  isDuplicate(hash){ return this.delivered(SEND_LIMITS.dupWindowMs).some(e => e.hash === hash); },
+  // { kind:'lock'|'gap'|'form', ms } while this form is blocked, otherwise null
+  blocked(form){
+    const now = Date.now(), s = this.state();
+    if(s.lockedUntil > now) return { kind: 'lock', ms: s.lockedUntil - now };
+    const okTimes = this.delivered(SEND_LIMITS.totalWindowMs).map(e => e.t).sort((a, b) => b - a);
+    if(okTimes[0] && now - okTimes[0] < SEND_LIMITS.gapMs) return { kind: 'gap', ms: SEND_LIMITS.gapMs - (now - okTimes[0]) };
+    const mine = this.delivered(SEND_LIMITS.perFormWindowMs).filter(e => e.form === form).map(e => e.t).sort((a, b) => a - b);
+    if(mine.length >= SEND_LIMITS.perFormMax) return { kind: 'form', ms: SEND_LIMITS.perFormWindowMs - (now - mine[mine.length - SEND_LIMITS.perFormMax]) };
+    return null;
+  }
+};
+const formKey = () => (currentCtx && currentCtx.subject) || 'general';
+const messageHash = () => textHash([...formEl.querySelectorAll('input:not([type=hidden]):not([type=checkbox]), textarea')]
+  .map(f => f.value.trim().toLowerCase().replace(/\s+/g, ' ')).join('|') + '|' + formKey());
+let guardTimer = null;
+function resetSendBtn(){ sendBtn.disabled = false; sendBtn.innerHTML = 'Send message <span class="arw">→</span>'; }
+// Disable Send and count down while this form is blocked; re-enable on its own when the wait is over.
+function applySendGuard(){
+  clearInterval(guardTimer);
+  const tick = () => {
+    const b = SendGuard.blocked(formKey());
+    if(!b){ clearInterval(guardTimer); resetSendBtn(); if(statusEl.classList.contains('info') || statusEl.dataset.guard) { setStatus('', ''); delete statusEl.dataset.guard; } return; }
+    sendBtn.disabled = true;
+    statusEl.dataset.guard = '1';
+    const min = Math.ceil(b.ms / 60000), plural = min === 1 ? '' : 's';
+    if(b.kind === 'gap'){
+      const sec = Math.ceil(b.ms / 1000);
+      sendBtn.textContent = `Wait ${sec}s`;
+      setStatus('info', `Message received. You can send another in ${sec} second${sec === 1 ? '' : 's'}.`);
+    } else if(b.kind === 'form'){
+      sendBtn.textContent = 'Already sent';
+      setStatus('info', `You've already sent ${SEND_LIMITS.perFormMax} messages about this. I'll reply by email, and you can add anything else by replying to me. This form opens again in about ${min} minute${plural}.`);
+    } else {
+      sendBtn.textContent = 'Sending paused';
+      setStatus('err', `That's a lot of messages in a short time, so sending is paused for about ${min} minute${plural}. Your earlier messages went through. Need me sooner? Use “email directly”.`);
+    }
+  };
+  tick();
+  if(SendGuard.blocked(formKey())) guardTimer = setInterval(tick, 1000);
+}
+
 function showSuccess(ctx, email){
   formEl.style.display = 'none';
   document.getElementById('successMsg').textContent =
@@ -1288,32 +1369,60 @@ function initContactModal(){
   // submit
   formEl.addEventListener('submit', async (e)=>{
     e.preventDefault();
+    if(sendBtn.disabled) return;                 // already sending, or blocked by the limits
+    const form = formKey();
+    if(SendGuard.blocked(form)){ applySendGuard(); return; }
+
+    // `required` lets spaces-only answers through, so check the trimmed text
+    const blank = [...formEl.querySelectorAll('[required]')].find(f => !f.value.trim());
+    if(blank){ blank.value = ''; }
     if(!formEl.checkValidity()){ formEl.reportValidity(); return; }
-    const emailVal = (formEl.querySelector('[name=email]')||{}).value || 'your email';
+    const emailVal = (formEl.querySelector('[name=email]')||{}).value.trim() || 'your email';
+
+    const hash = messageHash();
+    if(SendGuard.isDuplicate(hash)){
+      setStatus('err', 'You already sent this exact message, so I didn’t send it again. If you meant to add something, change the message and send.');
+      return;
+    }
 
     if(WEB3FORMS_KEY.indexOf('YOUR_') === 0){
-      setStatus('err','The form isn’t connected yet. Add your free Web3Forms access key in index.html (see README) — or use “email directly” above for now.');
+      setStatus('err','The form isn’t connected yet. Add your free Web3Forms access key in index.html (see README), or use “email directly” above for now.');
+      return;
+    }
+    if(navigator.onLine === false){
+      setStatus('err','You look offline. Check your connection and try again, or use “email directly” above.');
       return;
     }
     sendBtn.disabled = true;
     sendBtn.innerHTML = '<span class="spinner"></span> Sending…';
     setStatus('', '');
+    const ctxAtSend = currentCtx;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), SEND_LIMITS.timeoutMs);
+    let ok = false, msg;
     try{
       const fd = new FormData(formEl);
       fd.append('access_key', WEB3FORMS_KEY);
-      const res = await fetch('https://api.web3forms.com/submit', { method:'POST', body: fd });
-      const data = await res.json();
-      if(data.success){
-        showSuccess(currentCtx, emailVal);
-      } else {
-        setStatus('err', (data.message || 'Something went wrong.') + ' You can use “email directly” above instead.');
-        sendBtn.disabled = false;
-        sendBtn.innerHTML = 'Send message <span class="arw">→</span>';
-      }
+      const res = await fetch('https://api.web3forms.com/submit', { method:'POST', body: fd, signal: ctrl.signal });
+      let data = {};
+      try{ data = await res.json(); }catch(_){ /* error pages are often HTML, not JSON */ }
+      if(res.ok && data.success){ ok = true; }
+      else if(res.status === 429){ msg = 'The message service is busy right now. Please wait a minute and try again, or use “email directly” above.'; }
+      else { msg = (data.message ? data.message + '.' : `The message service returned an error (${res.status}).`) + ' You can use “email directly” above instead.'; }
     } catch(err){
-      setStatus('err','Network error — check your connection, or use “email directly” above.');
-      sendBtn.disabled = false;
-      sendBtn.innerHTML = 'Send message <span class="arw">→</span>';
+      msg = err.name === 'AbortError'
+        ? 'Sending is taking too long, so I stopped it. It may not have gone through. Try again, or use “email directly” above.'
+        : 'Couldn’t reach the message service. Check your connection, or use “email directly” above.';
+    } finally {
+      clearTimeout(timer);
+    }
+    SendGuard.record(ok, form, hash);
+    if(currentCtx !== ctxAtSend || !modal.classList.contains('open')) return; // form was closed or switched mid-send
+    if(ok){ showSuccess(currentCtx, emailVal); }
+    else {
+      resetSendBtn();
+      setStatus('err', msg);
+      if(SendGuard.blocked(form)) applySendGuard();
     }
   });
 }
