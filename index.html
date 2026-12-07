@@ -542,15 +542,17 @@
             <a class="btn btn-ghost" href="#/custom">Request a custom part</a>
           </div>
         </div>
-        <a class="feature-card" href="#/p/7-pin-rack" aria-label="Best seller: 7-Pin Rack, $45. View part">
+        <!-- Best Seller card: change data-slug to feature a different part. Name, note, price,
+             photo and link are filled in from PRODUCTS; the text below is only a fallback. -->
+        <a class="feature-card" id="featureCard" data-slug="7-pin-rack" href="#/p/7-pin-rack" aria-label="Best seller: 7-Pin Rack, $45. View part">
           <div class="ph" data-img="products/7-pin-rack/main.jpg" data-name="7-Pin Rack"></div>
           <span class="feature-tag">BEST SELLER</span>
           <div class="feature-meta">
             <div>
-              <div class="ttl">7-Pin Rack</div>
-              <div class="sub">Hardware included · <span class="feature-view">View part <span class="arw">→</span></span></div>
+              <div class="ttl" data-f="name">7-Pin Rack</div>
+              <div class="sub"><span data-f="note">Hardware included</span> · <span class="feature-view">View part <span class="arw">→</span></span></div>
             </div>
-            <span class="price">$45</span>
+            <span class="price" data-f="price">$45</span>
           </div>
         </a>
       </div>
@@ -906,6 +908,21 @@ function hydratePlaceholders(scope){
     img.onerror = ()=>{ /* keep placeholder */ };
     img.src = src;
   });
+}
+
+/* ---------- Best Seller card (hero) ---------- */
+function renderFeatureCard(){
+  const card = document.getElementById('featureCard');
+  const p = card && PRODUCTS.find(x => x.slug === card.dataset.slug);
+  if(!p) return; // unknown slug: keep the fallback text in the HTML
+  card.href = `#/p/${p.slug}`;
+  card.setAttribute('aria-label', `Best seller: ${p.name}, ${priceLabel(p)}. View part`);
+  card.querySelector('[data-f="name"]').textContent = p.name;
+  card.querySelector('[data-f="note"]').textContent = p.note;
+  card.querySelector('[data-f="price"]').textContent = priceLabel(p);
+  const ph = card.querySelector('.ph');
+  ph.setAttribute('data-img', p.images[0]);
+  ph.setAttribute('data-name', p.name);
 }
 
 /* ---------- render catalog ---------- */
@@ -1439,6 +1456,7 @@ function initContactModal(){
 document.getElementById('footMail').href = generalMailto;
 document.getElementById('yr').textContent = new Date().getFullYear();
 renderCatalog();
+renderFeatureCard();
 hydratePlaceholders(document.querySelector('.feature-card'));
 initContactModal();
 initLightbox();
