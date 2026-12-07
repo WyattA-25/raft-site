@@ -997,8 +997,9 @@ function mountModelViewers(p, el){
     mv.setAttribute('src', src);
     mv.setAttribute('alt', name + ' 3D model');
     mv.setAttribute('camera-controls', '');
-    // CAD-style "Home" view: 45deg around the vertical axis, 45deg up from the ground plane.
-    mv.setAttribute('camera-orbit', '45deg 45deg auto');
+    // CAD-style "Home" view: camera along (1 out, 1 across, 0.5 up).
+    // 45deg around the vertical axis; elevation atan(0.5/sqrt(2)) = 19.5deg, so polar angle 70.5deg.
+    mv.setAttribute('camera-orbit', '45deg 70.5deg auto');
     mv.setAttribute('reveal', 'auto');
     mv.setAttribute('loading', 'eager');
     mv.setAttribute('shadow-intensity', '1');
